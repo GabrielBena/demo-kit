@@ -116,11 +116,13 @@ class _Run:
         self.chunks: Iterator[bytes] | None = None
         self.inbox: queue.SimpleQueue[dict] = queue.SimpleQueue()
 
-    def restart(self):
+    def restart(self, first: dict | None = None):
         with self.lock:
             if self.chunks is not None and hasattr(self.chunks, "close"):
                 self.chunks.close()  # type: ignore[union-attr]
             self.inbox = queue.SimpleQueue()
+            if first is not None:  # what the page asked for at its start: the run's first message
+                self.inbox.put(first)
             self.chunks = self.start(self.inbox)
 
     def next(self) -> bytes | None:
@@ -142,8 +144,10 @@ def serve(
     """Serve a live page: ``page`` (a folder holding ``index.html``) and the chunks of ``start``.
 
     ``start(inbox)`` is called each time a page loads and returns that page's chunks; ``inbox``
-    holds what the page sends (a click, a key), for the source to read between chunks. Routes:
-    ``POST /start`` (a fresh run), ``GET /next`` (the next chunk; 204 once the source ends),
+    holds what the page sends (a click, a key), for the source to read between chunks; a page whose
+    address has a query (``?scene=a&seed=2``) starts with it as the first message
+    (``{"scene": "a", "seed": "2"}``), so that one server can play several runs, the page choosing.
+    Routes: ``POST /start`` (a fresh run, with a JSON body: its first message), ``GET /next`` (the next chunk; 204 once the source ends),
     ``POST /act`` (a JSON message into the inbox), ``/kit/...`` (the kit's modules), the rest from
     ``page``. Bound to localhost by default: reach it from elsewhere through ``ssh -L``.
 
@@ -217,7 +221,7 @@ def make_server(
             server.asked = time.monotonic()
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             if self.path == "/start":
-                run.restart()
+                run.restart(json.loads(body) if body else None)
             elif self.path == "/act":
                 run.inbox.put(json.loads(body or b"{}"))
             elif self.path == "/device" and move is not None:

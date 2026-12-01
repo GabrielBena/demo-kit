@@ -110,6 +110,9 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
   /** @type {string | null} */ let moving = null; // the device the run is moving to
   let t = NaN, playing = true, ended = false, pulling = false, tick = 0, last = performance.now();
   const send = (/** @type {any} */ msg) => fetch(`${base}/act`, { method: "POST", body: JSON.stringify(msg) });
+  // a fresh run; the page's query, if it has one, is its first message (`?scene=a` → {scene: "a"})
+  const query = Object.fromEntries(new URLSearchParams(location.search));
+  const begin = () => fetch(`${base}/start`, { method: "POST", body: Object.keys(query).length ? JSON.stringify(query) : undefined });
   const end = () => (chunks.length ? chunks[chunks.length - 1].t1 : t);
 
   async function pull() {
@@ -139,7 +142,7 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
     }
     if (moving && devs?.device === moving) { // arrived: the run starts again there
       moving = null, chunks = [], t = NaN, ended = false;
-      await fetch(`${base}/start`, { method: "POST" });
+      await begin();
       pull();
     }
   }
@@ -198,6 +201,6 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
     if (e.key === "]" || e.key === "ArrowRight") speed = Math.min(speed * 2, 1024);
     if (e.key === "[" || e.key === "ArrowLeft") speed = Math.max(speed / 2, 1 / 1024);
   });
-  fetch(`${base}/start`, { method: "POST" }).then(() => (pull(), requestAnimationFrame(frame)));
+  begin().then(() => (pull(), requestAnimationFrame(frame)));
   return { send, get t() { return t; }, get held() { return chunks.length; }, get speed() { return speed; } };
 }

@@ -88,10 +88,10 @@ node src/demokit/web/render.mjs scenes.js cells data.json out.png --step 2 --loo
 
 ```bash
 # both halves: the server, with the modules it serves
-pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v2.1.0"
+pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v2.2.0"
 
 # the drawing half alone, in a deck or a page's project
-npm install "github:GabrielBena/demo-kit#v2.1.0"
+npm install "github:GabrielBena/demo-kit#v2.2.0"
 
 # v1, both halves, as before
 pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v0.1.3"
@@ -132,7 +132,10 @@ serve(run, page=Path(__file__).parent / "page")  # http://127.0.0.1:8170
   drops the rest.
 - **The inbox:** a click on the page arrives as `{"pick": [x, y], "t": t}`; `send(msg)` posts any
   message. The source reads them between chunks.
-- **Routes:** `POST /start` (a fresh run), `GET /next` (the next chunk; 204 when the source ends),
+- **Several runs, one server:** a page whose address has a query (`?scene=a&seed=2`) starts its run
+  with the query as the first message (`{"scene": "a", "seed": "2"}`), so the source can play what
+  the page asks for: tabs or links between runs are just addresses.
+- **Routes:** `POST /start` (a fresh run; its JSON body, if any, the first message), `GET /next` (the next chunk; 204 when the source ends),
   `POST /act` (a message), `GET /devices` and `POST /device` (with a `move`, below), `/kit/...`
   (this kit's modules), the rest from `page`. Bound to
   localhost: from another machine, `ssh -L 8170:localhost:8170 <host>`.
