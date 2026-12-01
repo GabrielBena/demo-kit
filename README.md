@@ -163,7 +163,9 @@ status line then holds a chip per device, the CPU and each card (`G0`, `G1`, ...
 its memory in use and how busy it is, read live every two seconds (`demokit.gpu.cards`, from
 `nvidia-smi` and `ps`). Clicking a free card calls `move(card_uuid)`, usually `relaunch`, which
 replaces the server's process with a fresh one on that card, so the run holds one device only; the
-page waits for it and starts again.
+page waits for it and starts again. With `card: true` as well, a page that loads while the run is
+on the CPU first moves it to the lowest numbered card no process is on (ours included), if there is
+one, saying so while it compiles there; the idle rule below brings it back once no page watches.
 
 - **A shared machine's rule is enforced, not left to the page:** a card another user's job is on is
   crossed out and the server refuses it (409); a run never joins one. A card holding only our own

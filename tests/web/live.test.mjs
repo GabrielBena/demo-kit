@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chipAt, chips, decode, needed, tape } from "../../src/demokit/web/live.js";
+import { chipAt, chips, decode, idleCard, needed, tape } from "../../src/demokit/web/live.js";
 
 /** @typedef {import("../../src/demokit/web/live.js").Chunk} Chunk */
 
@@ -47,4 +47,14 @@ test("the device chips sit right-aligned, the CPU first, a taken card not free",
   assert.deepEqual([list[1].used, list[1].util, list[2].used], [0.62, 0.5, 0]);
   assert.equal(chipAt(list, [list[2].x + 1, 175])?.label, "G1");
   assert.equal(chipAt(list, [10, 175]), null);
+});
+
+test("a page moves a run on the CPU to the lowest numbered card no process is on", () => {
+  const card = (/** @type {number} */ index, /** @type {boolean} */ free, /** @type {string[]} */ users) =>
+    ({ uuid: `GPU-${index}`, index, used: 0, total: 1, util: 0, free, users });
+  const cards = [card(3, true, []), card(0, false, ["someone"]), card(1, true, ["me"]), card(2, true, [])];
+  assert.equal(idleCard({ device: "cpu", cards })?.uuid, "GPU-2"); // 0 taken, 1 ours in use
+  assert.equal(idleCard({ device: "GPU-3", cards }), null); // on a card already
+  assert.equal(idleCard({ device: "cpu", cards: cards.slice(1, 3) }), null); // none idle
+  assert.equal(idleCard(null), null);
 });
