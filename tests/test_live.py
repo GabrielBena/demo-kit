@@ -67,6 +67,8 @@ def test_the_server_streams_a_run_and_its_inbox(tmp_path):
         assert decode(call("/next")[2])[0]["meta"] == {"got": [{"pick": [3, 4]}]}
         assert decode(call("/next")[2])[0]["t0"] == 1
         assert call("/next")[0] == 204  # the source ended
+        assert call("/start", json.dumps({"scene": "b"}).encode())[0] == 204  # a page's query
+        assert decode(call("/next")[2])[0]["meta"] == {"got": [{"scene": "b"}]}
         assert call("/")[2] == b"<p>page</p>"
         assert call("/kit/live.js")[1] == "text/javascript"
         assert call("/../pyproject.toml")[0] == 404 and call("/kit/../live.py")[0] == 404

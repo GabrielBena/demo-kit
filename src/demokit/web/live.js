@@ -10,7 +10,9 @@
 // and each card of the machine, with two bars, its memory in use and how busy it is, read live from
 // the server every two seconds. Clicking a free card moves the run there (the server relaunches on
 // it and the page starts again from the beginning); a card another user's job is on is crossed out
-// and cannot be chosen.
+// and cannot be chosen. With `card` too, a page that loads while the run is on the CPU first moves
+// it to a card no process is on, if there is one (the lowest numbered); the server's idle rule
+// brings it back to the CPU once no page watches.
 
 import { screen, textWidth } from "./screen.js";
 import { LOOKS } from "./looks.js";
@@ -64,7 +66,8 @@ export function needed(/** @type {Chunk[]} */ chunks, /** @type {number} */ t, /
 }
 
 /** @typedef {{uuid: string, index: number, used: number | null, total: number | null,
- *   util: number | null, free: boolean}} Card  a card as the server lists it (demokit/gpu.py) */
+ *   util: number | null, free: boolean, users?: string[]}} Card  a card as the server lists it
+ *   (demokit/gpu.py) */
 /** @typedef {{x: number, y: number, w: number, label: string, to: string,
  *   state: "here" | "free" | "taken", used: number, util: number, bars: boolean}} Chip */
 
@@ -86,6 +89,14 @@ export function chips(/** @type {{device: string, cards: Card[]}} */ devs, /** @
   return out;
 }
 
+/** The card a run on the CPU moves to when a page loads (`card`): the lowest numbered free card no
+ *  process is on, ours included, so that a page never slows another run; null if there is none or
+ *  the run is on a card already. */
+export function idleCard(/** @type {{device: string, cards: Card[]} | null} */ devs) {
+  if (!devs || devs.device !== "cpu") return null;
+  return [...devs.cards].sort((a, b) => a.index - b.index).find((c) => c.free && !c.users?.length) ?? null;
+}
+
 /** The chip under a screen pixel, or null. */
 export function chipAt(/** @type {Chip[]} */ list, /** @type {number[]} */ [x, y]) {
   return list.find((c) => x >= c.x - 2 && x < c.x + c.w + 2 && y >= c.y - 1 && y < c.y + 8) ?? null;
@@ -96,13 +107,14 @@ export function chipAt(/** @type {Chip[]} */ list, /** @type {number[]} */ [x, y
  * `speed` is a multiple of real time, where real time is `perSecond` world units a second (1000 if
  * the world counts in ms); `unit` names them in the status line, drawn over the bottom 9 rows.
  * Returns `send(msg)`, a message to the source, and the clock as it stands (`t`, `speed`, `held`).
- * `devices` adds the device chips (the server must be given a `move`).
+ * `devices` adds the device chips (the server must be given a `move`); `card`, with them, starts a
+ * run left on the CPU on an idle card (`idleCard`).
  * @param {{canvas: HTMLCanvasElement, scene: Scene, look?: string, w?: number, h?: number,
  *   speed?: number, perSecond?: number, ahead?: number, span?: number, unit?: string,
- *   status?: boolean, base?: string, devices?: boolean}} options
+ *   status?: boolean, base?: string, devices?: boolean, card?: boolean}} options
  */
 export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed = 1, perSecond = 1,
-  ahead = 2, span = 0, unit = "", status = true, base = "", devices = false }) {
+  ahead = 2, span = 0, unit = "", status = true, base = "", devices = false, card = false }) {
   const scr = screen(w, h), L = LOOKS[look];
   /** @type {Chunk[]} */ let chunks = [];
   /** @type {number[] | null} */ let pick = null;
@@ -110,6 +122,9 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
   /** @type {string | null} */ let moving = null; // the device the run is moving to
   let t = NaN, playing = true, ended = false, pulling = false, tick = 0, last = performance.now();
   const send = (/** @type {any} */ msg) => fetch(`${base}/act`, { method: "POST", body: JSON.stringify(msg) });
+  // a fresh run; the page's query, if it has one, is its first message (`?scene=a` → {scene: "a"})
+  const query = Object.fromEntries(new URLSearchParams(location.search));
+  const begin = () => fetch(`${base}/start`, { method: "POST", body: Object.keys(query).length ? JSON.stringify(query) : undefined });
   const end = () => (chunks.length ? chunks[chunks.length - 1].t1 : t);
 
   async function pull() {
@@ -139,14 +154,15 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
     }
     if (moving && devs?.device === moving) { // arrived: the run starts again there
       moving = null, chunks = [], t = NaN, ended = false;
-      await fetch(`${base}/start`, { method: "POST" });
+      await begin();
       pull();
     }
   }
 
-  async function move(/** @type {Chip} */ chip) {
+  async function move(/** @type {{to: string}} */ chip) {
     const res = await fetch(`${base}/device`, { method: "POST", body: JSON.stringify({ to: chip.to }) });
     if (res.status === 202) moving = chip.to;
+    return res.status === 202;
   }
 
   function drawDevices() {
@@ -173,6 +189,12 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
     if (playing && !isNaN(t)) t = Math.min(t + speed * perSecond * dt, end());
     if (!isNaN(t)) chunks = chunks.slice(needed(chunks, t, span));
     pull();
+    if (isNaN(t) && moving && status) { // moving before anything played: the server compiles there
+      scr.clear(L.paper);
+      scr.text("MOVING TO A CARD: COMPILING THERE", 2, h - 8, L.dim);
+      drawDevices();
+      blit(scr, canvas, L.palette);
+    }
     if (!isNaN(t)) {
       scene(scr, L, tape(chunks, t), { step: 0, tick: tick++, pick, t, speed, playing });
       if (status) {
@@ -192,12 +214,23 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
     if (chip) return void (chip.state === "free" && !moving && move(chip));
     send({ pick: (pick = where), t });
   });
-  if (devices) listDevices(), setInterval(listDevices, 2000);
+  async function start() { // on an idle card if asked and there is one, else where the run is
+    if (devices && card) {
+      await listDevices();
+      const to = idleCard(devs);
+      if (to && (await move({ to: to.uuid }))) return; // started once there (`listDevices`)
+    }
+    await begin();
+    pull();
+  }
+
+  if (devices) setInterval(listDevices, 2000);
   addEventListener("keydown", (e) => {
     if (e.key === " ") (playing = !playing), e.preventDefault();
     if (e.key === "]" || e.key === "ArrowRight") speed = Math.min(speed * 2, 1024);
     if (e.key === "[" || e.key === "ArrowLeft") speed = Math.max(speed / 2, 1 / 1024);
   });
-  fetch(`${base}/start`, { method: "POST" }).then(() => (pull(), requestAnimationFrame(frame)));
+  if (devices && !card) listDevices();
+  start().then(() => requestAnimationFrame(frame));
   return { send, get t() { return t; }, get held() { return chunks.length; }, get speed() { return speed; } };
 }

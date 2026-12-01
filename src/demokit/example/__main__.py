@@ -25,7 +25,10 @@ def dots(inbox):
     while True:
         who, when = array("i"), array("f")
         while not inbox.empty():  # a click: the nearest dot flashes now
-            px, py = inbox.get()["pick"]
+            msg = inbox.get()
+            if "pick" not in msg:  # the page's query at its start, if any: not a click
+                continue
+            px, py = msg["pick"]
             who.append(min(range(N), key=lambda i: (x[i] - px) ** 2 + (y[i] - py) ** 2))
             when.append(t)
         for i in range(N):

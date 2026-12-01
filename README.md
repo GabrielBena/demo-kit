@@ -88,10 +88,10 @@ node src/demokit/web/render.mjs scenes.js cells data.json out.png --step 2 --loo
 
 ```bash
 # both halves: the server, with the modules it serves
-pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v2.1.0"
+pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v2.2.0"
 
 # the drawing half alone, in a deck or a page's project
-npm install "github:GabrielBena/demo-kit#v2.1.0"
+npm install "github:GabrielBena/demo-kit#v2.2.0"
 
 # v1, both halves, as before
 pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v0.1.3"
@@ -132,7 +132,10 @@ serve(run, page=Path(__file__).parent / "page")  # http://127.0.0.1:8170
   drops the rest.
 - **The inbox:** a click on the page arrives as `{"pick": [x, y], "t": t}`; `send(msg)` posts any
   message. The source reads them between chunks.
-- **Routes:** `POST /start` (a fresh run), `GET /next` (the next chunk; 204 when the source ends),
+- **Several runs, one server:** a page whose address has a query (`?scene=a&seed=2`) starts its run
+  with the query as the first message (`{"scene": "a", "seed": "2"}`), so the source can play what
+  the page asks for: tabs or links between runs are just addresses.
+- **Routes:** `POST /start` (a fresh run; its JSON body, if any, the first message), `GET /next` (the next chunk; 204 when the source ends),
   `POST /act` (a message), `GET /devices` and `POST /device` (with a `move`, below), `/kit/...`
   (this kit's modules), the rest from `page`. Bound to
   localhost: from another machine, `ssh -L 8170:localhost:8170 <host>`.
@@ -160,7 +163,9 @@ status line then holds a chip per device, the CPU and each card (`G0`, `G1`, ...
 its memory in use and how busy it is, read live every two seconds (`demokit.gpu.cards`, from
 `nvidia-smi` and `ps`). Clicking a free card calls `move(card_uuid)`, usually `relaunch`, which
 replaces the server's process with a fresh one on that card, so the run holds one device only; the
-page waits for it and starts again.
+page waits for it and starts again. With `card: true` as well, a page that loads while the run is
+on the CPU first moves it to the lowest numbered card no process is on (ours included), if there is
+one, saying so while it compiles there; the idle rule below brings it back once no page watches.
 
 - **A shared machine's rule is enforced, not left to the page:** a card another user's job is on is
   crossed out and the server refuses it (409); a run never joins one. A card holding only our own
