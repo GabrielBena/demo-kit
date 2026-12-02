@@ -8,6 +8,7 @@ import { glyph } from "../../src/demokit/web/font.js";
 import { LOOKS } from "../../src/demokit/web/looks.js";
 import { png } from "../../src/demokit/web/png.js";
 import { draw } from "../../src/demokit/web/render.mjs";
+import { blit } from "../../src/demokit/web/blit.js";
 
 test("a pixel off the screen is dropped", () => {
   const scr = screen(4, 3);
@@ -53,4 +54,26 @@ test("every look gives every role a colour of its palette", () => {
     }
     assert.ok(scr.px.every((p) => p < L.palette.length), name);
   }
+});
+
+test("a blit writes each pixel's colour, opaque, into one image kept for its canvas", () => {
+  const made = [], put = [];
+  const ctx = {
+    createImageData: (/** @type {number} */ w, /** @type {number} */ h) => {
+      const img = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+      made.push(img);
+      return img;
+    },
+    putImageData: (/** @type {any} */ img) => put.push(img),
+  };
+  const canvas = /** @type {any} */ ({ width: 0, height: 0, getContext: () => ctx });
+  const scr = screen(2, 1), palette = ["#102030", "#ff8001"];
+  scr.px.set([1, 0]);
+  blit(scr, canvas, palette);
+  assert.deepEqual([...put[0].data], [0xff, 0x80, 0x01, 255, 0x10, 0x20, 0x30, 255]);
+  scr.px.set([0, 0]);
+  blit(scr, canvas, palette);
+  assert.equal(made.length, 1);
+  assert.equal(put[1], made[0]);
+  assert.deepEqual([...made[0].data.slice(0, 4)], [0x10, 0x20, 0x30, 255]);
 });
