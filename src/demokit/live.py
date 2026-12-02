@@ -207,8 +207,7 @@ def make_server(
 
     class Handler(BaseHTTPRequestHandler):
         # one connection carries a page's every request (HTTP/1.1 keeps it open; every answer gives
-        # its length): through a tunnel, a fresh connection a request (HTTP/1.0) is a fresh channel
-        # a request, and a page asking twice a second stalled on their setting up
+        # its length), not a fresh one a request (HTTP/1.0): through a tunnel, a fresh channel each
         protocol_version = "HTTP/1.1"
         timeout = 60  # s: an idle connection is closed, and its thread ends
 
