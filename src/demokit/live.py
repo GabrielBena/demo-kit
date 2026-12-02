@@ -206,6 +206,12 @@ def make_server(
     listed: Callable[[], list[dict]] = cards or gpu.cards
 
     class Handler(BaseHTTPRequestHandler):
+        # one connection carries a page's every request (HTTP/1.1 keeps it open; every answer gives
+        # its length): through a tunnel, a fresh connection a request (HTTP/1.0) is a fresh channel
+        # a request, and a page asking twice a second stalled on their setting up
+        protocol_version = "HTTP/1.1"
+        timeout = 60  # s: an idle connection is closed, and its thread ends
+
         def log_message(self, format: str, *args: Any) -> None:  # quiet: a page pulls many chunks
             pass
 

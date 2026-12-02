@@ -1,5 +1,6 @@
 """The live half: chunks on the wire, and the server's routes."""
 
+import http.client
 import json
 import threading
 import urllib.error
@@ -105,6 +106,36 @@ def test_a_run_moves_only_to_a_free_card(tmp_path):
     try:
         assert _call(url, "/devices")[0] == 404
     finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_one_connection_carries_a_pages_requests(tmp_path):
+    """HTTP/1.1, kept alive: a page's requests go one after another on one connection, a start, its
+    chunks, the end, a file, each answer with its length."""
+    (tmp_path / "index.html").write_text("<p>page</p>")
+
+    def start(inbox):
+        yield chunk(0, 1)
+        yield chunk(1, 2)
+
+    _, server = _serving(make_server(start, page=tmp_path))
+    connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+    try:
+        connection.request("POST", "/start", body=b"")
+        first = connection.getresponse()
+        assert (first.status, first.version, first.read()) == (204, 11, b"")
+        socket = connection.sock
+        answers = []
+        for path in ("/next", "/next", "/next", "/"):
+            connection.request("GET", path)
+            answer = connection.getresponse()
+            answers.append((answer.status, len(answer.read())))
+            assert connection.sock is socket  # the same connection, still open
+        assert [status for status, _ in answers] == [200, 200, 204, 200]
+        assert answers[3][1] == len("<p>page</p>")
+    finally:
+        connection.close()
         server.shutdown()
         server.server_close()
 
