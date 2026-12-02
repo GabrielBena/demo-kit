@@ -57,7 +57,8 @@ test("every look gives every role a colour of its palette", () => {
 });
 
 test("a blit writes each pixel's colour, opaque, into one image kept for its canvas", () => {
-  const made = [], put = [];
+  /** @type {any[]} */ const made = [];
+  /** @type {any[]} */ const put = [];
   const ctx = {
     createImageData: (/** @type {number} */ w, /** @type {number} */ h) => {
       const img = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
