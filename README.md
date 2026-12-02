@@ -88,10 +88,10 @@ node src/demokit/web/render.mjs scenes.js cells data.json out.png --step 2 --loo
 
 ```bash
 # both halves: the server, with the modules it serves
-pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v2.2.0"
+pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v2.2.1"
 
 # the drawing half alone, in a deck or a page's project
-npm install "github:GabrielBena/demo-kit#v2.2.0"
+npm install "github:GabrielBena/demo-kit#v2.2.1"
 
 # v1, both halves, as before
 pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v0.1.3"
