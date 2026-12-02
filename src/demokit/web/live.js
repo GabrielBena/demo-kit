@@ -121,6 +121,7 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
   /** @type {{device: string, cards: Card[]} | null} */ let devs = null;
   /** @type {string | null} */ let moving = null; // the device the run is moving to
   let t = NaN, playing = true, ended = false, pulling = false, tick = 0, last = performance.now();
+  let failed = ""; // the scene's error at the last frame, if it threw
   const send = (/** @type {any} */ msg) => fetch(`${base}/act`, { method: "POST", body: JSON.stringify(msg) });
   // a fresh run; the page's query, if it has one, is its first message (`?scene=a` → {scene: "a"})
   const query = Object.fromEntries(new URLSearchParams(location.search));
@@ -135,7 +136,12 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
         const res = await fetch(`${base}/next`);
         if (res.status === 204) ended = true;
         else {
-          chunks.push(decode(await res.arrayBuffer()));
+          // the body read first, `chunks` after: every frame replaces `chunks` by what it still
+          // needs, so `chunks.push(decode(await res.arrayBuffer()))`, which reads `chunks` before
+          // the body comes, pushed a body that took longer than a frame (through a tunnel, most)
+          // into an array no longer kept: the chunk lost, the scene held at the one before it
+          const chunk = decode(await res.arrayBuffer());
+          chunks.push(chunk);
           if (isNaN(t)) t = chunks[0].t0;
         }
       }
@@ -183,6 +189,7 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
   }
 
   function frame(/** @type {number} */ now) {
+    requestAnimationFrame(frame); // first: a frame that throws never stops the page
     const dt = Math.min((now - last) / 1000, 0.25); // a hidden tab never leaps
     last = now;
     const behind = playing && t + speed * perSecond * dt > end();
@@ -196,17 +203,22 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
       blit(scr, canvas, L.palette);
     }
     if (!isNaN(t)) {
-      scene(scr, L, tape(chunks, t), { step: 0, tick: tick++, pick, t, speed, playing });
+      try { // a scene that throws is told on the status line (and once in the console), not hidden
+        scene(scr, L, tape(chunks, t), { step: 0, tick: tick++, pick, t, speed, playing });
+        failed = "";
+      } catch (error) {
+        if (!failed) console.error(error);
+        failed = error instanceof Error ? error.message : String(error);
+      }
       if (status) {
-        const state = moving ? "MOVING" : !playing ? "PAUSED" : ended && t >= end() ? "END"
-          : behind ? "COMPUTING" : "";
+        const state = failed ? `SCENE ERROR: ${failed.toUpperCase()}` : moving ? "MOVING"
+          : !playing ? "PAUSED" : ended && t >= end() ? "END" : behind ? "COMPUTING" : "";
         scr.rect(0, h - 9, w, 9, L.paper);
         scr.text(`T ${t.toFixed(1)} ${unit}  ×${speed}  ${state}`, 2, h - 8, L.dim);
         drawDevices();
       }
       blit(scr, canvas, L.palette);
     }
-    requestAnimationFrame(frame);
   }
 
   canvas.addEventListener("click", (e) => {

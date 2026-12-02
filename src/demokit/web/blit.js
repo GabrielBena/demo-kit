@@ -22,8 +22,8 @@ const words = (/** @type {string[]} */ palette) => {
 const IMAGES = new WeakMap();
 
 /** Draws `scr` on `canvas` through `palette`: one word a pixel into an image made once a canvas.
- *  Nothing is made a pixel: a view a pixel (230 400 at 640 x 360, 60 times a second) left Firefox's
- *  collector pausing for seconds at a time. */
+ *  Nothing is made a pixel: a view a pixel was 230 400 objects a frame at 640 x 360, 60 frames a
+ *  second, for the collector. */
 export function blit(/** @type {{w: number, h: number, px: Uint8Array}} */ scr, /** @type {HTMLCanvasElement} */ canvas, /** @type {string[]} */ palette) {
   if (canvas.width !== scr.w || canvas.height !== scr.h) (canvas.width = scr.w), (canvas.height = scr.h);
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));

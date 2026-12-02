@@ -4,9 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chipAt, chips, decode, idleCard, needed, tape } from "../../src/demokit/web/live.js";
+import { chipAt, chips, decode, idleCard, live, needed, tape } from "../../src/demokit/web/live.js";
 
 /** @typedef {import("../../src/demokit/web/live.js").Chunk} Chunk */
+/** @typedef {import("../../src/demokit/web/live.js").Tape} Tape */
 
 test("a chunk written by the Python side reads back whole", () => {
   const bytes = readFileSync(new URL("../fixtures/chunk.bin", import.meta.url)); // tests/test_live.py
@@ -57,4 +58,61 @@ test("a page moves a run on the CPU to the lowest numbered card no process is on
   assert.equal(idleCard({ device: "GPU-3", cards }), null); // on a card already
   assert.equal(idleCard({ device: "cpu", cards: cards.slice(1, 3) }), null); // none idle
   assert.equal(idleCard(null), null);
+});
+
+/** A chunk's bytes, as the Python side writes them (demokit/live.py), with no arrays. */
+const wire = (/** @type {number} */ t0, /** @type {number} */ t1) => {
+  const head = new TextEncoder().encode(JSON.stringify({ t0, t1, key: true, meta: {}, arrays: [] }));
+  const bytes = new ArrayBuffer((4 + head.length + 7) & ~7);
+  new DataView(bytes).setUint32(0, head.length, true);
+  new Uint8Array(bytes, 4).set(head);
+  return bytes;
+};
+
+test("a chunk whose body comes after a frame is kept, and a scene that throws never stops the page", async () => {
+  // the browser, as far as `live` reaches it: each chunk's body comes only after a frame has run,
+  // as through a tunnel, where a body of 100 kB takes longer than a frame
+  const g = /** @type {any} */ (globalThis), saved = { ...g }, logged = /** @type {any[]} */ ([]);
+  /** @type {((now: number) => void)[]} */ let frames = [];
+  /** @type {(() => void)[]} */ let bodies = [];
+  let served = 0;
+  Object.assign(g, {
+    location: { search: "" },
+    addEventListener: () => {},
+    requestAnimationFrame: (/** @type {any} */ f) => frames.push(f),
+    fetch: async (/** @type {string} */ url) => {
+      if (url.endsWith("/start")) return { status: 204 };
+      const bytes = wire(10 * served, 10 * ++served);
+      return { status: 200, arrayBuffer: () => new Promise((done) => bodies.push(() => done(bytes))) };
+    },
+  });
+  const error = console.error;
+  console.error = (/** @type {any} */ e) => logged.push(e);
+  const ctx = { createImageData: (/** @type {number} */ w, /** @type {number} */ h) => ({ data: new Uint8ClampedArray(4 * w * h) }), putImageData: () => {} };
+  const canvas = /** @type {any} */ ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {} });
+  /** @type {number[]} */ const keys = [];
+  let calls = 0;
+  const scene = (/** @type {any} */ _scr, /** @type {any} */ _L, /** @type {Tape} */ data) => {
+    if (calls++ === 0) throw new Error("once");
+    keys.push(/** @type {Chunk} */ (data.key).t0);
+  };
+  try {
+    const view = live({ canvas, scene, perSecond: 10, ahead: 2 }); // 10 units a second, 2 s ahead
+    let now = performance.now();
+    for (let k = 0; k < 40; k++) { // frames 250 ms apart, each before the bodies asked for come
+      const due = frames;
+      frames = [];
+      for (const f of due) f((now += 250));
+      const come = bodies;
+      bodies = [];
+      for (const b of come) b();
+      await new Promise((r) => setImmediate(r));
+    }
+    assert.ok(view.t > 60, `the clock ran on (t ${view.t}), every chunk kept`);
+    assert.deepEqual([...new Set(keys)].slice(0, 6), [0, 10, 20, 30, 40, 50]);
+    assert.equal(logged.length, 1); // the error told once, the frames going on
+  } finally {
+    console.error = error;
+    for (const name of ["location", "addEventListener", "requestAnimationFrame", "fetch"]) g[name] = saved[name];
+  }
 });
