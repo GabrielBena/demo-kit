@@ -130,6 +130,7 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
   /** @type {string | null} */ let moving = null; // the device the run is moving to
   let t = NaN, playing = true, ended = false, pulling = false, tick = 0, last = performance.now();
   let failed = ""; // the scene's error at the last frame, if it threw
+  let unreadable = ""; // why the last chunk could not be read, until one is
   const send = (/** @type {any} */ msg) => fetch(`${base}/act`, { method: "POST", body: JSON.stringify(msg) });
   // a fresh run; the page's query, if it has one, is its first message (`?scene=a` → {scene: "a"})
   const query = Object.fromEntries(new URLSearchParams(location.search));
@@ -148,8 +149,16 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
           // needs, so `chunks.push(decode(await res.arrayBuffer()))`, which reads `chunks` before
           // the body comes, pushed a body that took longer than a frame (through a tunnel, most)
           // into an array no longer kept: the chunk lost, the scene held at the one before it
-          const chunk = decode(await res.arrayBuffer());
-          chunks.push(chunk);
+          const body = await res.arrayBuffer();
+          let chunk;
+          try {
+            chunk = decode(body);
+          } catch (error) { // its header not JSON, say (Python's json writes NaN): told, skipped
+            if (!unreadable) console.error(error);
+            unreadable = `A CHUNK COULD NOT BE READ: ${error instanceof Error ? error.message : error}`.toUpperCase();
+            continue;
+          }
+          (unreadable = ""), chunks.push(chunk);
           if (isNaN(t)) t = chunks[0].t0;
         }
       }
@@ -204,9 +213,9 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
     if (playing && !isNaN(t)) t = Math.min(t + speed * perSecond * dt, end());
     if (!isNaN(t)) chunks = chunks.slice(needed(chunks, t, span));
     pull();
-    if (isNaN(t) && moving && status) { // moving before anything played: the server compiles there
-      scr.clear(L.paper);
-      scr.text("MOVING TO A CARD: COMPILING THERE", 2, h - 8, L.dim);
+    if (isNaN(t) && (moving || unreadable) && status) { // nothing played yet: moving (the server
+      scr.clear(L.paper); //                              compiles there), or nothing readable came
+      scr.text(moving ? "MOVING TO A CARD: COMPILING THERE" : unreadable, 2, h - 8, L.dim);
       drawDevices();
       blit(scr, canvas, L.palette);
     }
@@ -220,8 +229,8 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
       }
       if (status) {
         const still = isStill(chunks, ended); // no time in it: no clock
-        const state = failed ? `SCENE ERROR: ${failed.toUpperCase()}` : moving ? "MOVING" : still ? ""
-          : !playing ? "PAUSED" : ended && t >= end() ? "END" : behind ? "COMPUTING" : "";
+        const state = failed ? `SCENE ERROR: ${failed.toUpperCase()}` : unreadable ? unreadable : moving ? "MOVING"
+          : still ? "" : !playing ? "PAUSED" : ended && t >= end() ? "END" : behind ? "COMPUTING" : "";
         scr.rect(0, h - 9, w, 9, L.paper);
         scr.text(`${still ? "" : `T ${t.toFixed(1)} ${unit}  ×${speed}  `}${state}`, 2, h - 8, L.dim);
         drawDevices();
@@ -253,5 +262,5 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
   });
   if (devices && !card) listDevices();
   start().then(() => requestAnimationFrame(frame));
-  return { send, get t() { return t; }, get held() { return chunks.length; }, get speed() { return speed; } };
+  return { send, get t() { return t; }, get held() { return chunks.length; }, get speed() { return speed; }, get unreadable() { return unreadable; } };
 }

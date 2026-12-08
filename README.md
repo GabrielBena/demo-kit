@@ -88,10 +88,10 @@ node src/demokit/web/render.mjs scenes.js cells data.json out.png --step 2 --loo
 
 ```bash
 # both halves: the server, with the modules it serves
-pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v2.2.4"
+pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v2.2.5"
 
 # the drawing half alone, in a deck or a page's project
-npm install "github:GabrielBena/demo-kit#v2.2.4"
+npm install "github:GabrielBena/demo-kit#v2.2.5"
 
 # v1, both halves, as before
 pip install "demo-kit @ git+https://github.com/GabrielBena/demo-kit@v0.1.3"
@@ -157,7 +157,9 @@ adds `t`, `speed` and `playing` to `step`, `tick` and `pick`. `speed` is a multi
 `perSecond` world units a second; space pauses, `]` and `[` (or the arrows) double and halve it; a
 status line is drawn over the bottom 9 rows. A source that sends one chunk of no duration
 (`chunk(0.0, 0.0, key=True, ...)`) and ends is a **still**, a picture with no time in it (a menu to
-choose a run from, say): the page holds it, and its status line shows no clock.
+choose a run from, say): the page holds it, and its status line shows no clock. A chunk the page
+cannot read (its header not JSON: Python's `json` writes `NaN`, which JSON has not) is skipped and
+told on the status line, and once in the console, never dropped in silence.
 
 **Where the loop runs.** On a machine with GPUs, the page can show where the source computes and
 move it: give `serve` the device it runs on and a `move(to)`, and the page `devices: true`. The
