@@ -124,3 +124,44 @@ test("a chunk whose body comes after a frame is kept, and a scene that throws ne
     for (const name of ["location", "addEventListener", "requestAnimationFrame", "fetch"]) g[name] = saved[name];
   }
 });
+
+test("a chunk the page cannot read is told on the status line, not dropped in silence", async () => {
+  // Python's json writes NaN, which JSON has not: the page's parser refuses the header
+  const g = /** @type {any} */ (globalThis), saved = { ...g }, logged = /** @type {any[]} */ ([]);
+  /** @type {((now: number) => void)[]} */ let frames = [];
+  let served = 0;
+  const head = new TextEncoder().encode('{"t0":0,"t1":0,"key":true,"meta":{"score":NaN},"arrays":[]}');
+  const bytes = new ArrayBuffer((4 + head.length + 7) & ~7);
+  new DataView(bytes).setUint32(0, head.length, true);
+  new Uint8Array(bytes, 4).set(head);
+  Object.assign(g, {
+    location: { search: "" },
+    addEventListener: () => {},
+    requestAnimationFrame: (/** @type {any} */ f) => frames.push(f),
+    fetch: async (/** @type {string} */ url) => {
+      if (url.endsWith("/start") || served++) return { status: 204 }; // one chunk, then the end
+      return { status: 200, arrayBuffer: async () => bytes };
+    },
+  });
+  const error = console.error;
+  console.error = (/** @type {any} */ e) => logged.push(e);
+  const ctx = { createImageData: (/** @type {number} */ w, /** @type {number} */ h) => ({ data: new Uint8ClampedArray(4 * w * h) }), putImageData: () => {} };
+  const canvas = /** @type {any} */ ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {} });
+  let drawn = 0;
+  try {
+    const view = live({ canvas, scene: () => void drawn++, perSecond: 10 });
+    let now = performance.now();
+    for (let k = 0; k < 8; k++) {
+      const due = frames;
+      frames = [];
+      for (const f of due) f((now += 250));
+      await new Promise((r) => setImmediate(r));
+    }
+    assert.match(view.unreadable, /^A CHUNK COULD NOT BE READ: /);
+    assert.ok(Number.isNaN(view.t) && drawn === 0, "nothing played, the reason on screen");
+    assert.equal(logged.length, 1); // told once in the console
+  } finally {
+    console.error = error;
+    for (const name of ["location", "addEventListener", "requestAnimationFrame", "fetch"]) g[name] = saved[name];
+  }
+});
