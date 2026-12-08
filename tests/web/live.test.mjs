@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chipAt, chips, decode, idleCard, live, needed, tape } from "../../src/demokit/web/live.js";
+import { chipAt, chips, decode, idleCard, isStill, live, needed, tape } from "../../src/demokit/web/live.js";
 
 /** @typedef {import("../../src/demokit/web/live.js").Chunk} Chunk */
 /** @typedef {import("../../src/demokit/web/live.js").Tape} Tape */
@@ -34,6 +34,14 @@ test("the page keeps from the last keyframe by now, and back a span", () => {
   assert.equal(needed(chunks, 45, 0), 2); // the keyframe at 20 holds the state
   assert.equal(needed(chunks, 45, 30), 1); // a span of 30 reaches back into the chunk at 10
   assert.equal(needed(run([false, false, false]), 25, 0), 2); // no keyframe: only what is current
+});
+
+test("a source that ended on a chunk of no duration is a still; one that ran, or runs on, is not", () => {
+  const at = (/** @type {number} */ t0, /** @type {number} */ t1) => /** @type {any} */ ({ t0, t1, key: true });
+  assert.equal(isStill([at(0, 0)], true), true); // a picture to choose from: no clock
+  assert.equal(isStill([at(0, 0)], false), false); // a compile's wait: more is coming
+  assert.equal(isStill([at(0, 100), at(100, 200)], true), false); // a run that ended: END
+  assert.equal(isStill([], true), false);
 });
 
 test("the device chips sit right-aligned, the CPU first, a taken card not free", () => {
