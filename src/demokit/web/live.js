@@ -65,6 +65,14 @@ export function needed(/** @type {Chunk[]} */ chunks, /** @type {number} */ t, /
   return Math.min(key, recent);
 }
 
+/** Whether the page holds a still: its source ended on a chunk of no duration (a picture to choose
+ *  from, say, with no time in it), so that the status line shows no clock. A run that ends after
+ *  time has passed is not one: its status line says END. */
+export function isStill(/** @type {Chunk[]} */ chunks, /** @type {boolean} */ ended) {
+  const last = chunks[chunks.length - 1];
+  return ended && last !== undefined && last.t1 === last.t0;
+}
+
 /** @typedef {{uuid: string, index: number, used: number | null, total: number | null,
  *   util: number | null, free: boolean, users?: string[]}} Card  a card as the server lists it
  *   (demokit/gpu.py) */
@@ -211,10 +219,11 @@ export function live({ canvas, scene, look = "arcade", w = 320, h = 180, speed =
         failed = error instanceof Error ? error.message : String(error);
       }
       if (status) {
-        const state = failed ? `SCENE ERROR: ${failed.toUpperCase()}` : moving ? "MOVING"
+        const still = isStill(chunks, ended); // no time in it: no clock
+        const state = failed ? `SCENE ERROR: ${failed.toUpperCase()}` : moving ? "MOVING" : still ? ""
           : !playing ? "PAUSED" : ended && t >= end() ? "END" : behind ? "COMPUTING" : "";
         scr.rect(0, h - 9, w, 9, L.paper);
-        scr.text(`T ${t.toFixed(1)} ${unit}  ×${speed}  ${state}`, 2, h - 8, L.dim);
+        scr.text(`${still ? "" : `T ${t.toFixed(1)} ${unit}  ×${speed}  `}${state}`, 2, h - 8, L.dim);
         drawDevices();
       }
       blit(scr, canvas, L.palette);

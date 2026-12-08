@@ -8,6 +8,6 @@ scene at each frame. The kit holds no model: the source calls the project's own 
 
 from demokit.live import chunk, decode, make_server, relaunch, serve
 
-__version__ = "2.2.0"
+__version__ = "2.2.4"
 
 __all__ = ["__version__", "chunk", "decode", "make_server", "relaunch", "serve"]
